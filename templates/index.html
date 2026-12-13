@@ -1,0 +1,69 @@
+optimize website for chromecast <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <title>Anime-Cast!</title>
+    <script>
+        var playnow = ""
+        async function PlayCastInstruction(player) {
+            response = await fetch("/cast/")
+            json = await response.json()
+            player.src = json['video_uri']
+            playnow = json['video_uri']
+            player.currentTime = json['stamp']
+            player.play()
+        }
+
+        async function CheckIfSynced(player) {
+            response = await fetch(`/sync/?src_now=${playnow}&timestamp=${Math.round(player.currentTime)}`)
+            json = await response.json()
+            if (!json['is_synced']) {
+                // Janky playfix
+                    setTimeout(async () => {
+                    response = await fetch(`/sync/?src_now=${playnow}&timestamp=${Math.round(player.currentTime)}`)
+                    json = await response.json()
+                    if (json['change_to'] != '') {
+                        player.src = json['change_to']
+                        playnow = json['change_to']
+                    }
+                },2000)
+                if (json['change_to'] != '') {
+                    player.src = json['change_to']
+                    playnow = json['change_to']
+                }
+                player.currentTime = json['timestamp']
+            }
+            document.getElementById("reltime").innerText = `${json['relative_time']}/${json['session_time']}`
+        }
+
+        document.addEventListener("DOMContentLoaded",async () => {
+            var player = document.getElementById("player")
+            player.play().catch(() => {
+                document.getElementById("error-label").innerText = "The browser prevented playing the video, in the case of chrome make sure the site has allowed autoplay at chrome://settings/content/sound"
+            })
+
+            setInterval(async () => {
+                await CheckIfSynced(player)
+            },1000)
+
+            await PlayCastInstruction(player)
+
+            player.addEventListener("ended",async () => {
+               await PlayCastInstruction(player)
+            })
+        })
+    </script>
+</head>
+<body class="p-5 bg-neutral-950 text-neutral-50 text-center items-center">
+    <h1 class="italic text-2xl">Anime-Cast!</h1>
+    <p>My own personal tv station!</p>
+    <p id="error-label" class="text-red-500 text-lg"></p>
+    <div class="flex justify-center p-5 h-150">
+        <video class="aspect-16\9 h-full" id="player" autoplay controls>
+        </video>
+    </div>
+    <p id="reltime">Relative time</p>
+</body>
+</html>
